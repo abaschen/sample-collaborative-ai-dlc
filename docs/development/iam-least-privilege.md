@@ -98,8 +98,8 @@ and an end-to-end intent after each one.
 
 | Measure                                                            | Count |
 | ------------------------------------------------------------------ | ----: |
-| Policy statements found                                            |   292 |
-| Identity-based Allow statements                                    |   260 |
+| Policy statements found                                            |   293 |
+| Identity-based Allow statements                                    |   261 |
 | Allow statements with `Resource = "*"`                             |    11 |
 | Allow statements with a wildcard action                            |     2 |
 | ...of which only actions IAM cannot scope                          |     9 |
@@ -193,7 +193,7 @@ and an end-to-end intent after each one.
 | `terraform/modules/compute/managed-environments/main.tf:979`  | `service-role/AWSLambdaVPCAccessExecutionRole`       |
 | `terraform/modules/compute/managed-environments/main.tf:1101` | `service-role/AWSLambdaBasicExecutionRole`           |
 | `terraform/modules/compute/managed-environments/main.tf:1108` | `service-role/AWSLambdaVPCAccessExecutionRole`       |
-| `terraform/modules/realtime/lambda.tf:80`                     | `service-role/AWSLambdaVPCAccessExecutionRole`       |
+| `terraform/modules/realtime/lambda.tf:87`                     | `service-role/AWSLambdaVPCAccessExecutionRole`       |
 | `terraform/modules/realtime/yjs-server/main.tf:175`           | `service-role/AmazonECSTaskExecutionRolePolicy`      |
 
 ### Deny guardrails

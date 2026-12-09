@@ -4,6 +4,7 @@ import { readConfig } from './config.js';
 import { createCollaborationServer } from './service.js';
 import { ClusterCoordinator } from './cluster.js';
 import { parseStageDocument } from '../shared/realtime-token.js';
+import { preloadVerifier } from '../shared/preloaded-jwks.js';
 import { createPermissionLookup, createMembershipLookup } from './permissions.js';
 
 const structuredLogger = new Logger({ persistentKeys: { component: 'yjs-server' } });
@@ -20,6 +21,15 @@ const userPoolId = process.env.COGNITO_USER_POOL_ID;
 const clientId = process.env.COGNITO_CLIENT_ID;
 if (!userPoolId || !clientId) throw new Error('Cognito user pool and client ID are required');
 const verifier = CognitoJwtVerifier.create({ userPoolId, tokenUse: 'id', clientId });
+// Private network profile: ECS injects the JWKS the deployer published to SSM,
+// because the task has no route to the public JWKS URL.
+if (process.env.COGNITO_JWKS !== undefined) {
+  if (preloadVerifier(verifier, process.env.COGNITO_JWKS)) {
+    structuredLogger.info('Preloaded the published Cognito JWKS');
+  } else {
+    structuredLogger.warn('Cognito JWKS is not published yet; token checks will fail');
+  }
+}
 
 let cluster = null;
 if (config.clusterEnabled) {

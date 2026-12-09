@@ -150,6 +150,12 @@ variable "cognito_client_id" {
 }
 
 
+variable "cognito_jwks_parameter_arn" {
+  description = "Private network profile: ARN of the SSM parameter holding the published Cognito JWKS, injected as COGNITO_JWKS so the server verifies tokens without downloading it. Null downloads it as usual"
+  type        = string
+  default     = null
+}
+
 variable "realtime_doc_secret_param_arn" {
   description = "SSM parameter ARN of the realtime doc-token secret (injected as ECS secret)"
   type        = string

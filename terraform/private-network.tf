@@ -34,6 +34,27 @@ module "private_ingress" {
   }
 }
 
+# Token verification without internet access. The Yjs server and the WebSocket
+# authorizer verify Cognito ID tokens inside the VPC, and aws-jwt-verify would
+# download the pool's JWKS from a public URL that the profile has no route to.
+# ALB authenticate-oidc/-cognito and jwt-validation actions are not an option
+# either: they call the IdP or JWKS endpoint over the internet. Terraform
+# creates the parameter empty; scripts/private-network-publish-jwks.sh fills it
+# from a host that can reach the JWKS (the deployer, through the corporate
+# proxy), and the verifiers preload it.
+resource "aws_ssm_parameter" "cognito_jwks" {
+  count = local.private_profile ? 1 : 0
+
+  name        = "/${var.project_name}/${var.environment}/private-network/cognito-jwks"
+  description = "Cognito user pool JWKS, published by scripts/private-network-publish-jwks.sh"
+  type        = "String"
+  value       = jsonencode({ keys = [] })
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 # Every requirement of the profile is checked at plan time, so a wrong
 # combination fails before anything is created.
 resource "terraform_data" "private_profile_preconditions" {

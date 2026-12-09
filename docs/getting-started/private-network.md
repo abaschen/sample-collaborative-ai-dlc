@@ -93,6 +93,39 @@ call off the internet, forward `cognito-idp.<region>.amazonaws.com` from your
 resolvers to the Resolver inbound endpoint as well: it answers with the interface
 endpoint's private addresses.
 
+### Token checks without internet
+
+Nothing in the profile checks a token by calling out to an identity provider:
+
+- **The ALB only routes.** Its `authenticate-cognito` and `authenticate-oidc`
+  actions call the IdP's token and user-info endpoints, and its `jwt-validation`
+  action downloads the JWKS. All three need a public DNS name and a route to the
+  internet (a NAT gateway for an internal ALB). The listener rules use `forward`
+  only, and a test fails if that changes.
+- **The REST API** keeps its `COGNITO_USER_POOLS` authorizers. API Gateway checks
+  those tokens itself, outside your VPC, so a `PRIVATE` endpoint changes nothing.
+- **The Yjs server and the WebSocket authorizer** check ID tokens inside the VPC
+  with `aws-jwt-verify`, which normally downloads the pool's JWKS from
+  `https://cognito-idp.<region>.amazonaws.com/<pool id>/.well-known/jwks.json`.
+  The Cognito PrivateLink documentation covers API operations only, so the profile
+  does not rely on that path. Terraform creates an empty SSM parameter
+  (`private_network.cognito_jwks_parameter`), and after the first apply you run:
+
+  ```bash
+  scripts/private-network-publish-jwks.sh
+  ```
+
+  from a host that can reach the JWKS (the deployer, through your proxy:
+  `curl` honours `HTTPS_PROXY`). It stores the public keys in the parameter and
+  restarts the Yjs tasks, which receive it as an ECS secret. The authorizer
+  Lambda reads it within a minute. Both call `cacheJwks()` before they verify.
+  Until the keys are published, or if Cognito rotates them, tokens signed with an
+  unknown key are rejected: run the script again.
+
+If you put your own Lambda authorizer in front of something else in this
+network, follow the same rule: verify against keys you have published inside
+the VPC, or call a Cognito API operation through the endpoint, never a public URL.
+
 ## Configuration
 
 ```hcl
@@ -127,14 +160,13 @@ has them.
 
 These need work beyond this profile. They are why it is a preview.
 
-| Component                                    | Why it needs the internet                                                                                                                                                                         | Direction                                                                                                                                                                                           |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application WebSocket API (`/ws`)            | API Gateway WebSocket APIs have only a regional, internet-facing endpoint type. Lambdas in a VPC with no NAT cannot call its `@connections` API either.                                           | Serve the application events from the Yjs ECS fabric (it already holds authenticated WebSockets behind the ALB), or from a private AWS AppSync API. Until then the profile routes nothing to `/ws`. |
-| Cognito JWKS                                 | The WebSocket authorizer and the Yjs server download the user pool's JWKS from `cognito-idp`. Whether the interface endpoint serves `/.well-known/jwks.json` must be checked on a deployed stack. | If it does not, publish the JWKS to SSM from a scheduled job and read it from there.                                                                                                                |
-| Git and tracker SaaS                         | GitHub.com, GitLab.com, Bitbucket Cloud, Azure DevOps and Jira Cloud are on the internet.                                                                                                         | AWS CodeCommit works through its endpoints today. GitHub Enterprise Server or GitLab self-managed on premises can be reached over Direct Connect once their base URLs are configurable.             |
-| Agent CLIs                                   | Kiro calls its own service. Codex reads the Bedrock Mantle catalog.                                                                                                                               | Claude Code and OpenCode in IAM mode use `bedrock-runtime` through its endpoint. Restrict the agent CLI list to those, or route the others through the corporate proxy.                             |
-| Model price refresh (`pricing:GetProducts`)  | The Price List API is served from `us-east-1` and `ap-south-1` only.                                                                                                                              | Turn the hourly refresh off and load prices from a file, or call it through a cross-Region endpoint.                                                                                                |
-| Container builds (CodeBuild, `docker_build`) | Base images come from ECR Public; npm and OS packages from their registries.                                                                                                                      | Mirror base images into private ECR and packages into AWS CodeArtifact (both have endpoints), and pass the mirrors as `docker_build_args`.                                                          |
+| Component                                    | Why it needs the internet                                                                                                                               | Direction                                                                                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application WebSocket API (`/ws`)            | API Gateway WebSocket APIs have only a regional, internet-facing endpoint type. Lambdas in a VPC with no NAT cannot call its `@connections` API either. | Serve the application events from the Yjs ECS fabric (it already holds authenticated WebSockets behind the ALB), or from a private AWS AppSync API. Until then the profile routes nothing to `/ws`. |
+| Git and tracker SaaS                         | GitHub.com, GitLab.com, Bitbucket Cloud, Azure DevOps and Jira Cloud are on the internet.                                                               | AWS CodeCommit works through its endpoints today. GitHub Enterprise Server or GitLab self-managed on premises can be reached over Direct Connect once their base URLs are configurable.             |
+| Agent CLIs                                   | Kiro calls its own service. Codex reads the Bedrock Mantle catalog.                                                                                     | Claude Code and OpenCode in IAM mode use `bedrock-runtime` through its endpoint. Restrict the agent CLI list to those, or route the others through the corporate proxy.                             |
+| Model price refresh (`pricing:GetProducts`)  | The Price List API is served from `us-east-1` and `ap-south-1` only.                                                                                    | Turn the hourly refresh off and load prices from a file, or call it through a cross-Region endpoint.                                                                                                |
+| Container builds (CodeBuild, `docker_build`) | Base images come from ECR Public; npm and OS packages from their registries.                                                                            | Mirror base images into private ECR and packages into AWS CodeArtifact (both have endpoints), and pass the mirrors as `docker_build_args`.                                                          |
 
 ## SaaS integrations
 
@@ -162,6 +194,8 @@ want for the proxy, but then the egress controls live on premises. The
 
 ## Validate a deployment
 
+- [Token checks](#token-checks-without-internet): run
+  `scripts/private-network-publish-jwks.sh` after the first apply.
 - [Connectivity checklist](private-network-checklist.md): Reachability Analyzer and
   Network Access Analyzer checks, run by `scripts/private-network-reachability.sh`.
 - [IAM least-privilege report](../development/iam-least-privilege.md): every policy

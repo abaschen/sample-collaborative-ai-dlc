@@ -858,6 +858,10 @@ module "realtime" {
   lambda_vpc_scope        = var.lambda_vpc_scope
   vpc_subnet_ids          = module.networking.private_subnet_ids
   vpc_security_group_ids  = [module.networking.default_security_group_id]
+  cognito_jwks_parameter = local.private_profile ? {
+    name = aws_ssm_parameter.cognito_jwks[0].name
+    arn  = aws_ssm_parameter.cognito_jwks[0].arn
+  } : null
 
   # The WebSocket stage enables access logging, which requires the account-level
   # CloudWatch role to be configured first.
@@ -895,6 +899,7 @@ module "yjs_server" {
   cognito_user_pool_id          = module.auth.user_pool_id
   cognito_client_id             = module.auth.user_pool_client_id
   realtime_doc_secret_param_arn = module.realtime.realtime_doc_secret_param_arn
+  cognito_jwks_parameter_arn    = local.private_profile ? aws_ssm_parameter.cognito_jwks[0].arn : null
   scaling                       = var.yjs_scaling
   documents_table_name          = module.dynamodb.yjs_documents_table_name
   documents_table_arn           = module.dynamodb.yjs_documents_table_arn

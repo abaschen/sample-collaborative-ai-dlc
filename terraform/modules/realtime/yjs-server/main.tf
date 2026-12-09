@@ -54,7 +54,7 @@ locals {
   yjs_files_include = setunion([for f in local.path_include : fileset(local.yjs_source_path, f)]...)
   yjs_files_exclude = setunion([for f in local.path_exclude : fileset(local.yjs_source_path, f)]...)
   yjs_files         = sort(setsubtract(local.yjs_files_include, local.yjs_files_exclude))
-  yjs_shared_files  = ["space-permissions.js", "space-membership.js", "business-roles.js", "business-role-catalog.json", "policies/space.cedar", "realtime-token.js"]
+  yjs_shared_files  = ["space-permissions.js", "space-membership.js", "business-roles.js", "business-role-catalog.json", "policies/space.cedar", "realtime-token.js", "preloaded-jwks.js"]
   yjs_files_sha = sha1(join("", concat(
     [for f in local.yjs_files : filesha1("${local.yjs_source_path}/${f}")],
     [for f in local.yjs_shared_files : filesha1("${local.yjs_source_path}/../shared/${f}")]
@@ -187,7 +187,7 @@ resource "aws_iam_role_policy" "ecs_execution_doc_secret" {
       {
         Effect   = "Allow"
         Action   = ["ssm:GetParameters"]
-        Resource = var.realtime_doc_secret_param_arn
+        Resource = compact([var.realtime_doc_secret_param_arn, var.cognito_jwks_parameter_arn])
       }
     ]
   })
@@ -315,14 +315,21 @@ resource "aws_ecs_task_definition" "yjs_server" {
         YJS_MAX_TOTAL_DOCUMENT_BYTES = tostring(var.scaling.max_total_document_bytes)
         YJS_MAX_BUFFERED_BYTES       = tostring(var.scaling.max_buffered_bytes)
     } : { name = name, value = value }])
-    secrets = [
+    secrets = concat([
       {
         # Realtime doc-token secret — verifies HMAC scope tokens
         # on every WebSocket upgrade.
         name      = "REALTIME_DOC_SECRET"
         valueFrom = var.realtime_doc_secret_param_arn
       },
-    ]
+      ], var.cognito_jwks_parameter_arn == null ? [] : [
+      {
+        # Private profile: the published Cognito JWKS, read at task start
+        # because the task has no route to the public JWKS URL.
+        name      = "COGNITO_JWKS"
+        valueFrom = var.cognito_jwks_parameter_arn
+      },
+    ])
     logConfiguration = {
       logDriver = "awslogs"
       options = {

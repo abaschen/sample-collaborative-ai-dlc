@@ -464,6 +464,7 @@ output "private_network" {
     private_ingress_dns_name = one(module.private_ingress[*].dns_name)
     private_zone_id          = one(module.private_ingress[*].private_zone_id)
     interface_endpoint_ids   = local.private_profile ? module.vpc_endpoints[0].interface_endpoint_ids : {}
+    cognito_jwks_parameter   = one(aws_ssm_parameter.cognito_jwks[*].name)
     security_group_ids = {
       lambda    = module.lambda.lambda_security_group_id
       yjs       = module.yjs_server.security_group_id

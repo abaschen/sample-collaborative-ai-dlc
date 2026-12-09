@@ -227,6 +227,14 @@ run "root_private_profile" {
     condition     = contains(local.interface_endpoint_services, "cognito-idp") && contains(local.interface_endpoint_services, "execute-api")
     error_message = "The default interface endpoint list must cover Cognito and API Gateway."
   }
+  assert {
+    condition = (
+      length(aws_ssm_parameter.cognito_jwks) == 1 &&
+      aws_ssm_parameter.cognito_jwks[0].value == jsonencode({ keys = [] }) &&
+      output.private_network.cognito_jwks_parameter == "/test/test/private-network/cognito-jwks"
+    )
+    error_message = "The private profile must create the empty JWKS parameter the in-VPC token verifiers preload."
+  }
 }
 
 run "private_ingress_routes_and_rewrites" {
@@ -284,6 +292,16 @@ run "private_ingress_routes_and_rewrites" {
   assert {
     condition     = aws_lb_listener.https.ssl_policy == "ELBSecurityPolicy-TLS13-1-2-2021-06" && length(aws_lb_target_group_attachment.s3) == 2
     error_message = "The listener must use the TLS 1.3 policy and register one S3 endpoint address per subnet."
+  }
+  # authenticate-oidc, authenticate-cognito and jwt-validation all call the IdP
+  # or its JWKS over the internet, which this profile has no route to. The ALB
+  # only routes; tokens are checked by API Gateway and the in-VPC verifiers.
+  assert {
+    condition = alltrue([
+      for rule in [aws_lb_listener_rule.api, aws_lb_listener_rule.yjs, aws_lb_listener_rule.spa] :
+      alltrue([for action in rule.action : action.type == "forward"])
+    ]) && alltrue([for action in aws_lb_listener.https.default_action : action.type == "fixed-response"])
+    error_message = "The private ingress must not use ALB authentication or JWT validation actions: they need internet access to the IdP."
   }
 }
 

@@ -5,6 +5,19 @@ vi.mock('aws-jwt-verify', () => ({
   CognitoJwtVerifier: { create: vi.fn() },
 }));
 
+const ssmSend = vi.fn();
+vi.mock('@aws-sdk/client-ssm', () => ({
+  SSMClient: class {
+    send(command) {
+      return ssmSend(command);
+    }
+  },
+  // Constructed with `new`; returning an object makes that the instance.
+  GetParameterCommand: function GetParameterCommand(input) {
+    return { input };
+  },
+}));
+
 const USER_POOL_ID = 'eu-west-1_test';
 const CLIENT_ID = 'test-client-id';
 const METHOD_ARN = 'arn:aws:execute-api:eu-west-1:123456789012:abc/test/$connect';
@@ -17,7 +30,7 @@ const loadHandler = async () => {
 
 const mockVerifier = (impl) => {
   const verify = vi.fn(impl);
-  CognitoJwtVerifier.create.mockReturnValue({ verify });
+  CognitoJwtVerifier.create.mockReturnValue({ verify, cacheJwks: vi.fn() });
   return verify;
 };
 
@@ -186,5 +199,58 @@ describe('ws-authorizer handler', () => {
       clientId: CLIENT_ID,
     });
     expect(verify).toHaveBeenCalledWith(TOKEN);
+  });
+
+  describe('private network profile', () => {
+    const PARAMETER = '/test/test/private-network/cognito-jwks';
+    const JWKS = { keys: [{ kid: 'k1', kty: 'RSA', n: 'abc', e: 'AQAB' }] };
+
+    beforeEach(() => {
+      ssmSend.mockReset();
+      vi.stubEnv('COGNITO_JWKS_PARAMETER', PARAMETER);
+    });
+
+    it('preloads the published JWKS before verifying, once', async () => {
+      ssmSend.mockResolvedValue({ Parameter: { Value: JSON.stringify(JWKS) } });
+      const verify = mockVerifier(async () => ({ sub: 'user-123' }));
+      const handler = await loadHandler();
+      const event = { methodArn: METHOD_ARN, queryStringParameters: { token: TOKEN } };
+
+      const res = await handler(event);
+      await handler(event);
+
+      const { cacheJwks } = CognitoJwtVerifier.create.mock.results[0].value;
+      expect(ssmSend).toHaveBeenCalledTimes(1);
+      expect(ssmSend.mock.calls[0][0].input).toEqual({ Name: PARAMETER });
+      expect(cacheJwks).toHaveBeenCalledWith(JWKS);
+      expect(cacheJwks.mock.invocationCallOrder[0]).toBeLessThan(
+        verify.mock.invocationCallOrder[0],
+      );
+      expect(res.policyDocument.Statement[0].Effect).toBe('Allow');
+    });
+
+    it('still decides when the JWKS is not published yet', async () => {
+      ssmSend.mockResolvedValue({ Parameter: { Value: '{"keys":[]}' } });
+      mockVerifier(async () => {
+        throw new Error('JWKS download failed');
+      });
+      const handler = await loadHandler();
+
+      const res = await handler({ methodArn: METHOD_ARN, queryStringParameters: { token: TOKEN } });
+
+      expect(res.policyDocument.Statement[0].Effect).toBe('Deny');
+    });
+
+    it('denies when SSM cannot be read and the key cannot be fetched', async () => {
+      ssmSend.mockRejectedValue(new Error('no route'));
+      mockVerifier(async () => {
+        throw new Error('JWKS download failed');
+      });
+      const handler = await loadHandler();
+
+      const res = await handler({ methodArn: METHOD_ARN, queryStringParameters: { token: TOKEN } });
+
+      expect(res.policyDocument.Statement[0].Effect).toBe('Deny');
+    });
   });
 });

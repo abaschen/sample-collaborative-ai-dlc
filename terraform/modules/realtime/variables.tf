@@ -83,6 +83,15 @@ variable "doc_token_enforce" {
   default     = true
 }
 
+variable "cognito_jwks_parameter" {
+  description = "Private network profile: SSM parameter (name and ARN) holding the published Cognito JWKS, which the WebSocket authorizer preloads instead of downloading it. Null downloads it as usual"
+  type = object({
+    name = string
+    arn  = string
+  })
+  default = null
+}
+
 variable "iam_role_path" {
   description = "Path for the IAM roles this module creates"
   type        = string

@@ -43,7 +43,7 @@ resource "aws_iam_role_policy" "lambda" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect = "Allow"
         Action = [
@@ -69,7 +69,14 @@ resource "aws_iam_role_policy" "lambda" {
         Action   = ["ssm:GetParameter"]
         Resource = aws_ssm_parameter.realtime_doc_secret.arn
       }
-    ]
+      ], var.cognito_jwks_parameter == null ? [] : [
+      {
+        # Private profile: the authorizer preloads the published JWKS.
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter"]
+        Resource = var.cognito_jwks_parameter.arn
+      }
+    ])
   })
 }
 
@@ -201,7 +208,7 @@ module "authorizer_lambda" {
   vpc_subnet_ids         = local.all_lambdas_in_vpc ? var.vpc_subnet_ids : null
   vpc_security_group_ids = local.all_lambdas_in_vpc ? var.vpc_security_group_ids : null
 
-  environment_variables = {
+  environment_variables = merge({
     POWERTOOLS_SDK_UA_APP_ID_DISABLED = "true"
 
     AWS_SDK_UA_APP_ID       = var.aws_sdk_ua_app_id
@@ -209,7 +216,9 @@ module "authorizer_lambda" {
     POWERTOOLS_LOG_LEVEL    = var.powertools_log_level
     COGNITO_USER_POOL_ID    = var.cognito_user_pool_id
     COGNITO_CLIENT_ID       = var.cognito_client_id
-  }
+    }, var.cognito_jwks_parameter == null ? {} : {
+    COGNITO_JWKS_PARAMETER = var.cognito_jwks_parameter.name
+  })
 
   depends_on = [aws_iam_role_policy_attachment.lambda_vpc]
 
