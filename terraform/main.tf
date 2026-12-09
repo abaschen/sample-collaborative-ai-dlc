@@ -99,15 +99,53 @@ locals {
 
   custom_domain_enabled = var.app_domain != ""
 
+  # network_profile = "private": no internet path in or out. See
+  # docs/getting-started/private-network.md.
+  private_profile = var.network_profile == "private"
+
+  # AWS services the platform calls from inside the VPC. With no NAT gateway,
+  # each needs an interface endpoint; S3 and DynamoDB use gateway endpoints.
+  default_interface_endpoint_services = [
+    "bedrock",                   # model and inference-profile discovery
+    "bedrock-runtime",           # Claude Code / OpenCode with IAM inference
+    "bedrock-agentcore",         # runtime invocation, Identity
+    "bedrock-agentcore-control", # managed environment runtimes
+    "bedrock-agentcore.gateway", # MCP Gateway (enable_mcp_gateway)
+    "codebuild",                 # managed environment image builds
+    "cognito-idp",               # user pool API (SRP login, GetUser)
+    "ecr.api",                   # image pulls
+    "ecr.dkr",
+    "elasticfilesystem", # native workspace storage
+    "events",            # EventBridge PutEvents
+    "execute-api",       # private REST API; ManageConnections
+    "inspector2",        # managed environment scan results
+    "kms",               # grant signing, CMK encryption
+    "lambda",            # Lambda-to-Lambda and runtime invocations
+    "logs",
+    "monitoring", # CloudWatch metrics
+    "secretsmanager",
+    "sqs",
+    "ssm",
+    "sts",
+  ]
+  interface_endpoint_services = local.private_profile ? coalesce(var.interface_endpoint_services, local.default_interface_endpoint_services) : []
+
+  # Security group egress of the workloads: anywhere in the public profile,
+  # the VPC and the gateway endpoint prefix lists in the private one.
+  workload_egress_cidr_blocks     = local.private_profile ? module.networking.vpc_cidr_blocks : ["0.0.0.0/0"]
+  workload_egress_prefix_list_ids = local.private_profile && var.enable_vpc_gateway_endpoints ? module.vpc_endpoints[0].gateway_prefix_list_ids : []
+
   # Canonical hostname and URL for the deployment. Every consumer — OAuth
   # redirect URIs, CORS allowlists, the application_url output and the frontend
   # build — derives from these two values rather than recomputing the host.
   app_domain = local.custom_domain_enabled ? var.app_domain : module.frontend.cloudfront_domain_name
-  app_url    = "https://${local.app_domain}"
+  # The private profile has no CloudFront hostname to fall back to: app_domain
+  # is required there (checked in terraform_data.private_profile_preconditions).
+  app_url = "https://${local.app_domain}"
 
   # All hostnames CloudFront answers on. Empty without a custom domain, which
   # keeps the distribution on its default certificate.
-  app_aliases = local.custom_domain_enabled ? distinct(concat([var.app_domain], var.app_domain_aliases)) : []
+  app_aliases = local.custom_domain_enabled && !local.private_profile ? distinct(concat([var.app_domain], var.app_domain_aliases)) : []
 
   # The CloudFront domain stays in the allowlist alongside any custom domain.
   # It costs nothing, makes enabling a custom domain a zero-downtime change for
@@ -118,7 +156,7 @@ locals {
   cors_origin_list = distinct(concat(
     ["https://${local.app_domain}"],
     [for a in local.app_aliases : "https://${a}"],
-    ["https://${module.frontend.cloudfront_domain_name}"],
+    [for domain in compact([module.frontend.cloudfront_domain_name]) : "https://${domain}"],
     var.cors_allow_localhost ? ["http://localhost:5173"] : [],
   ))
   cors_allowed_origins = join(",", local.cors_origin_list)
@@ -229,7 +267,9 @@ resource "terraform_data" "domain_preconditions" {
     }
 
     precondition {
-      condition     = var.app_domain == "" || var.acm_certificate_arn != "" || var.route53_zone_id != ""
+      # The private profile has no CloudFront distribution to certify: its ALB
+      # uses private_ingress_certificate_arn, checked with the profile.
+      condition     = var.app_domain == "" || local.private_profile || var.acm_certificate_arn != "" || var.route53_zone_id != ""
       error_message = "app_domain is set but neither acm_certificate_arn nor route53_zone_id was provided. Supply an existing us-east-1 certificate ARN, or a Route53 hosted zone ID so Terraform can request and validate one."
     }
 
@@ -322,7 +362,7 @@ module "domain" {
 
   project_name    = var.project_name
   environment     = var.environment
-  enabled         = local.custom_domain_enabled
+  enabled         = local.custom_domain_enabled && !local.private_profile
   domain_name     = var.app_domain
   aliases         = var.app_domain_aliases
   certificate_arn = var.acm_certificate_arn
@@ -368,6 +408,13 @@ module "networking" {
   iam_permissions_boundary_arn      = var.iam_permissions_boundary_arn
   existing_vpc_id                   = var.existing_vpc_id
   existing_private_subnet_ids       = var.existing_private_subnet_ids
+
+  network_profile                  = var.network_profile
+  onprem_cidrs                     = var.onprem_cidrs
+  vgw_amazon_side_asn              = var.vgw_amazon_side_asn
+  dx_gateway_id                    = var.dx_gateway_id
+  transit_gateway_id               = var.transit_gateway_id
+  enable_resolver_inbound_endpoint = var.enable_resolver_inbound_endpoint
 }
 
 # Optional AWS WAF web ACLs
@@ -418,6 +465,7 @@ module "auth" {
 
   custom_domain                 = var.auth_domain
   custom_domain_active          = var.auth_domain_active
+  create_managed_login_domain   = !local.private_profile
   custom_domain_certificate_arn = var.auth_domain == "" ? "" : terraform_data.auth_parent_dns[var.auth_domain].output
 }
 
@@ -437,6 +485,8 @@ module "frontend" {
   aliases                        = local.app_aliases
   acm_certificate_arn            = module.domain.certificate_arn
   web_acl_arn                    = module.waf.cloudfront_web_acl_arn
+  cloudfront_enabled             = !local.private_profile
+  private_read_vpce_id           = local.private_profile ? module.vpc_endpoints[0].interface_endpoint_ids["s3"] : ""
 }
 
 # Route53 alias records for the custom domain. Only created when route53_zone_id
@@ -509,6 +559,11 @@ module "vpc_endpoints" {
   region          = var.aws_region
   route_table_ids = module.networking.private_route_table_ids
 
+  interface_services           = local.interface_endpoint_services
+  subnet_ids                   = module.networking.private_subnet_ids
+  vpc_cidr_blocks              = module.networking.vpc_cidr_blocks
+  enable_s3_interface_endpoint = local.private_profile
+
   tags = {
     Environment = var.environment
     Project     = var.project_name
@@ -572,12 +627,14 @@ module "neptune" {
 
 # Lambda CRUD Functions
 module "lambda" {
-  source               = "./modules/api/lambda"
-  sso_token_lambda_arn = module.auth.sso_token_lambda_arn
-  access_table_name    = module.dynamodb.access_table_name
-  access_table_arn     = module.dynamodb.access_table_arn
-  audit_table_name     = module.dynamodb.audit_table_name
-  audit_table_arn      = module.dynamodb.audit_table_arn
+  source                 = "./modules/api/lambda"
+  egress_cidr_blocks     = local.workload_egress_cidr_blocks
+  egress_prefix_list_ids = local.workload_egress_prefix_list_ids
+  sso_token_lambda_arn   = module.auth.sso_token_lambda_arn
+  access_table_name      = module.dynamodb.access_table_name
+  access_table_arn       = module.dynamodb.access_table_arn
+  audit_table_name       = module.dynamodb.audit_table_name
+  audit_table_arn        = module.dynamodb.audit_table_arn
 
   notification_events_enabled = var.notification_events_enabled
   notification_event_bus_name = var.notification_event_bus_name
@@ -691,6 +748,8 @@ module "lambda" {
 module "api" {
   source            = "./modules/api"
   access_table_name = module.lambda.membership_access_table_name
+
+  private_endpoint_vpce_ids = local.private_profile ? [module.vpc_endpoints[0].interface_endpoint_ids["execute-api"]] : []
 
   aws_sdk_ua_app_id                        = local.aws_sdk_ua_app_id
   credential_broker_role_arn               = module.lambda.credential_broker_role_arn
@@ -809,6 +868,11 @@ module "realtime" {
 module "yjs_server" {
   source = "./modules/realtime/yjs-server"
 
+  egress_cidr_blocks         = local.workload_egress_cidr_blocks
+  egress_prefix_list_ids     = local.workload_egress_prefix_list_ids
+  ingress_target_group_arns  = module.private_ingress[*].yjs_target_group_arn
+  ingress_security_group_ids = module.private_ingress[*].security_group_id
+
   stage_permissions_function_arn = module.lambda.intents_lambda_arn
   space_permissions_function_arn = module.lambda.projects_lambda_arn
   access_table_name              = module.dynamodb.access_table_name
@@ -849,6 +913,9 @@ module "yjs_server" {
 # See docs/v2-building-blocks.md (runtime) and docs/v2-agent.md.
 module "agentcore" {
   source = "./modules/compute/agentcore"
+
+  egress_cidr_blocks     = local.workload_egress_cidr_blocks
+  egress_prefix_list_ids = local.workload_egress_prefix_list_ids
 
   iam_role_path                = var.iam_role_path
   iam_permissions_boundary_arn = var.iam_permissions_boundary_arn

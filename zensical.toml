@@ -15,6 +15,8 @@ nav = [
     "getting-started/prerequisites.md",
     "getting-started/setup.md",
     "getting-started/enterprise-sso.md",
+    "getting-started/private-network.md",
+    "getting-started/private-network-checklist.md",
     "getting-started/first-intent.md",
   ] },
   { "How it works" = [
@@ -54,6 +56,7 @@ nav = [
     "development/membership-migration.md",
     "development/pr-quality.md",
     "development/yjs-operations.md",
+    "development/iam-least-privilege.md",
   ] },
 ]
 

@@ -210,3 +210,27 @@ variable "access_table_arn" {
   description = "Canonical space membership table ARN; Yjs needs GetItem only"
   type        = string
 }
+
+variable "egress_cidr_blocks" {
+  description = "Destinations the module's security groups may send to. The default keeps the public profile's open egress (internet through NAT); network_profile = \"private\" passes only the VPC CIDRs, so traffic can reach interface endpoints and in-VPC services and nothing else"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
+variable "egress_prefix_list_ids" {
+  description = "Managed prefix lists the module's security groups may also send to: the S3 and DynamoDB gateway endpoint prefix lists in the private profile"
+  type        = list(string)
+  default     = []
+}
+
+variable "ingress_target_group_arns" {
+  description = "Further target groups the service registers its tasks in, for example the private-profile ingress ALB's /yjs target group. Must be static at plan time (a list of known length)"
+  type        = list(string)
+  default     = []
+}
+
+variable "ingress_security_group_ids" {
+  description = "Further security groups allowed to reach the tasks on 1234, for example the private-profile ingress ALB"
+  type        = list(string)
+  default     = []
+}

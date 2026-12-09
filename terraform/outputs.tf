@@ -453,3 +453,23 @@ output "azure_devops_oauth_secret_name" {
   description = "Name of the Secrets Manager secret holding the Azure Repos OAuth client_id/client_secret"
   value       = module.git.azure_devops_oauth_secret_name
 }
+
+output "private_network" {
+  description = "network_profile = \"private\": what on-premises DNS, the network team and scripts/private-network-reachability.sh need"
+  value = {
+    enabled                  = local.private_profile
+    onprem_gateway_id        = module.networking.onprem_gateway_id
+    resolver_inbound_ips     = module.networking.resolver_inbound_ips
+    private_ingress_alb_name = local.private_profile ? split("/", module.private_ingress[0].alb_arn)[2] : null
+    private_ingress_dns_name = one(module.private_ingress[*].dns_name)
+    private_zone_id          = one(module.private_ingress[*].private_zone_id)
+    interface_endpoint_ids   = local.private_profile ? module.vpc_endpoints[0].interface_endpoint_ids : {}
+    security_group_ids = {
+      lambda    = module.lambda.lambda_security_group_id
+      yjs       = module.yjs_server.security_group_id
+      neptune   = module.neptune.security_group_id
+      agentcore = try(module.agentcore.runtime_security_group_ids[0], null)
+      ingress   = one(module.private_ingress[*].security_group_id)
+    }
+  }
+}

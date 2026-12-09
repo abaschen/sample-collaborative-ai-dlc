@@ -46,6 +46,10 @@ Services are grouped by their main role in the platform. Optional features and c
 
 ## Notes
 
+### Private network profile
+
+With `network_profile = "private"` the stack creates no internet gateway, NAT gateway, Elastic IP or CloudFront distribution. It adds a virtual private gateway (or a transit gateway attachment), a Route 53 Resolver inbound endpoint, a private hosted zone, an internal Application Load Balancer and interface VPC endpoints for every service above that is called from the VPC, and makes the REST API a private API. See [Private network profile](../getting-started/private-network.md).
+
 ### Amazon Bedrock model invocation
 
 Claude Code, OpenCode, and Codex support two authentication modes. **Keys** mode uses the Bedrock API key resolved from the credential hierarchy. **IAM** mode uses temporary credentials for a dedicated external inference role assumed by the credential broker. That role grants Bedrock model access, including Bedrock Mantle for Codex; the AgentCore runtime's own role has no model-invocation permissions or automatic fallback. Kiro uses its own API key in either mode. See [Agent authentication](../getting-started/prerequisites.md#agent-authentication) and [Bedrock IAM setup](../using-the-platform/bedrock-iam.md). A deployment can instead send Keys-mode inference for Claude Code to its own [Bedrock gateway](../using-the-platform/bedrock-gateway.md); the key is then a gateway key and no request reaches Amazon Bedrock directly.

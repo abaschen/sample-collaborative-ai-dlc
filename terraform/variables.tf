@@ -650,3 +650,72 @@ variable "mcp_gateway_custom_targets" {
   default  = {}
   nullable = false
 }
+
+# ---------------------------------------------------------------------------
+# Private network profile (docs/getting-started/private-network.md)
+# ---------------------------------------------------------------------------
+
+variable "network_profile" {
+  description = "public: CloudFront in front, NAT egress (default). private: no internet or NAT gateway, no CloudFront; on-premises users reach an internal ALB over Direct Connect or a transit gateway and every AWS API goes through a VPC endpoint. Preview, see private_profile_acknowledge_gaps"
+  type        = string
+  default     = "public"
+
+  validation {
+    condition     = contains(["public", "private"], var.network_profile)
+    error_message = "network_profile must be public or private."
+  }
+}
+
+variable "private_profile_acknowledge_gaps" {
+  description = "Confirm you have read what the private profile does not cover yet (the application WebSocket API and SaaS integrations). Required with network_profile = \"private\""
+  type        = bool
+  default     = false
+}
+
+variable "onprem_cidrs" {
+  description = "Private profile: on-premises client CIDRs allowed to reach the internal ALB and the Resolver inbound endpoint; also the transit gateway route destinations"
+  type        = list(string)
+  default     = []
+}
+
+variable "vgw_amazon_side_asn" {
+  description = "Private profile: BGP ASN of the virtual private gateway"
+  type        = number
+  default     = 64512
+}
+
+variable "dx_gateway_id" {
+  description = "Private profile: Direct Connect gateway to associate the virtual private gateway with. Empty leaves the association to the network team"
+  type        = string
+  default     = ""
+}
+
+variable "transit_gateway_id" {
+  description = "Private profile: attach this transit gateway instead of creating a virtual private gateway"
+  type        = string
+  default     = ""
+}
+
+variable "enable_resolver_inbound_endpoint" {
+  description = "Private profile: create a Route 53 Resolver inbound endpoint for on-premises DNS forwarding. Turn off when a shared one already serves the VPC"
+  type        = bool
+  default     = true
+}
+
+variable "private_ingress_certificate_arn" {
+  description = "Private profile: ACM certificate for app_domain in the deployment Region (not us-east-1 unless that is the Region), public or from AWS Private CA"
+  type        = string
+  default     = ""
+}
+
+variable "private_zone_name" {
+  description = "Private profile: private hosted zone to create for app_domain (for example internal.example.com). Empty creates none: point app_domain at the private_network.private_ingress_dns_name output yourself"
+  type        = string
+  default     = ""
+}
+
+variable "interface_endpoint_services" {
+  description = "Private profile: interface endpoint service suffixes to create. Null uses the platform's default list (see locals in main.tf)"
+  type        = list(string)
+  default     = null
+}

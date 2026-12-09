@@ -32,3 +32,13 @@ output "api_gateway_domain_name" {
   description = "Domain name of the API Gateway (used as CloudFront origin for /api/* and /github/callback)."
   value       = "${aws_api_gateway_rest_api.main.id}.execute-api.${data.aws_region.current.region}.${local.dns_suffix}"
 }
+
+output "stage_name" {
+  description = "Stage of the REST API"
+  value       = aws_api_gateway_stage.main.stage_name
+}
+
+output "endpoint_types" {
+  description = "Endpoint type of the REST API: REGIONAL, or PRIVATE in the private network profile"
+  value       = aws_api_gateway_rest_api.main.endpoint_configuration[0].types
+}

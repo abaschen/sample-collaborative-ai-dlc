@@ -184,3 +184,9 @@ variable "kms_key_arn" {
   type        = string
   default     = ""
 }
+
+variable "create_managed_login_domain" {
+  description = "Create the Cognito prefix domain for managed login. Off for network_profile = \"private\": the hosted UI and OAuth endpoints are not served over PrivateLink, and a user pool that has a domain cannot be used through the cognito-idp interface endpoint at all. Requires auth_mode = \"local\" and no custom_domain when off"
+  type        = bool
+  default     = true
+}

@@ -74,7 +74,26 @@ resource "aws_s3_bucket_lifecycle_configuration" "frontend" {
 }
 
 # CloudFront Origin Access Control
+# network_profile = "private" serves the bucket through the private ingress
+# ALB and an S3 interface endpoint instead: no CloudFront resource is created.
+moved {
+  from = aws_cloudfront_origin_access_control.frontend
+  to   = aws_cloudfront_origin_access_control.frontend[0]
+}
+
+moved {
+  from = aws_cloudfront_function.spa_rewrite
+  to   = aws_cloudfront_function.spa_rewrite[0]
+}
+
+moved {
+  from = aws_cloudfront_distribution.frontend
+  to   = aws_cloudfront_distribution.frontend[0]
+}
+
 resource "aws_cloudfront_origin_access_control" "frontend" {
+  count = var.cloudfront_enabled ? 1 : 0
+
   name                              = "${var.project_name}-${var.environment}-frontend-oac"
   description                       = "OAC for ${var.project_name} frontend"
   origin_access_control_origin_type = "s3"
@@ -96,6 +115,8 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
 # Attached only to the default (S3) cache behavior, so /api/*, /yjs/*, and
 # /ws behaviors are unaffected.
 resource "aws_cloudfront_function" "spa_rewrite" {
+  count = var.cloudfront_enabled ? 1 : 0
+
   name    = "${var.project_name}-${var.environment}-spa-rewrite"
   runtime = "cloudfront-js-2.0"
   comment = "Rewrite SPA routes to /index.html for the S3 origin"
@@ -118,7 +139,7 @@ resource "aws_cloudfront_function" "spa_rewrite" {
 
 # CloudFront VPC Origin for internal Yjs ALB
 resource "aws_cloudfront_vpc_origin" "yjs_alb" {
-  count = var.yjs_enabled ? 1 : 0
+  count = var.yjs_enabled && var.cloudfront_enabled ? 1 : 0
 
   vpc_origin_endpoint_config {
     name                   = "${var.project_name}-${var.environment}-yjs-vpc-origin"
@@ -145,12 +166,14 @@ resource "aws_cloudfront_vpc_origin" "yjs_alb" {
 
 # CloudFront Distribution
 resource "aws_cloudfront_distribution" "frontend" {
+  count = var.cloudfront_enabled ? 1 : 0
+
   comment    = "${var.project_name} ${var.environment} application frontend"
   web_acl_id = var.web_acl_arn != "" ? var.web_acl_arn : null
 
   origin {
     domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
-    origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
+    origin_access_control_id = aws_cloudfront_origin_access_control.frontend[0].id
     origin_id                = "S3-${aws_s3_bucket.frontend.bucket}"
   }
 
@@ -229,7 +252,7 @@ resource "aws_cloudfront_distribution" "frontend" {
     # (e.g. 403 on expired Cognito token) are not rewritten to HTML.
     function_association {
       event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.spa_rewrite.arn
+      function_arn = aws_cloudfront_function.spa_rewrite[0].arn
     }
 
     forwarded_values {
@@ -359,21 +382,33 @@ resource "aws_s3_bucket_policy" "frontend" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "AllowCloudFrontServicePrincipal"
-        Effect = "Allow"
-        Principal = {
-          Service = "cloudfront.${local.dns_suffix}"
+    Statement = concat([for distribution in aws_cloudfront_distribution.frontend : {
+      Sid    = "AllowCloudFrontServicePrincipal"
+      Effect = "Allow"
+      Principal = {
+        Service = "cloudfront.${local.dns_suffix}"
+      }
+      Action   = "s3:GetObject"
+      Resource = "${aws_s3_bucket.frontend.arn}/*"
+      Condition = {
+        StringEquals = {
+          "AWS:SourceArn" = distribution.arn
         }
-        Action   = "s3:GetObject"
-        Resource = "${aws_s3_bucket.frontend.arn}/*"
-        Condition = {
-          StringEquals = {
-            "AWS:SourceArn" = aws_cloudfront_distribution.frontend.arn
-          }
+      }
+      }], var.private_read_vpce_id == "" ? [] : [{
+      # Private profile: the ingress ALB forwards anonymous GETs through the
+      # S3 interface endpoint. Only that endpoint may read, and only objects.
+      Sid       = "AllowPrivateIngressEndpointRead"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = "s3:GetObject"
+      Resource  = "${aws_s3_bucket.frontend.arn}/*"
+      Condition = {
+        StringEquals = {
+          "aws:SourceVpce" = var.private_read_vpce_id
         }
-      },
+      }
+      }], [
       {
         Sid       = "DenyInsecureTransport"
         Effect    = "Deny"
@@ -389,6 +424,6 @@ resource "aws_s3_bucket_policy" "frontend" {
           }
         }
       }
-    ]
+    ])
   })
 }

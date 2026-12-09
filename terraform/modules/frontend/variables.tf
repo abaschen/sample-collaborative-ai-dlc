@@ -92,3 +92,15 @@ variable "web_acl_arn" {
   type        = string
   default     = ""
 }
+
+variable "cloudfront_enabled" {
+  description = "Create the CloudFront distribution in front of the bucket and the APIs. Off for network_profile = \"private\", where the private ingress ALB serves the bucket"
+  type        = bool
+  default     = true
+}
+
+variable "private_read_vpce_id" {
+  description = "S3 interface endpoint allowed to read the bundle (private profile). Empty adds no such statement"
+  type        = string
+  default     = ""
+}

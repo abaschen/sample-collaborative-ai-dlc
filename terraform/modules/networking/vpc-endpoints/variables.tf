@@ -23,3 +23,27 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "interface_services" {
+  description = "Service suffixes to create interface endpoints for, for example [\"sts\", \"logs\", \"ecr.api\"]. Empty creates none (public profile)"
+  type        = list(string)
+  default     = []
+}
+
+variable "subnet_ids" {
+  description = "Subnets of the interface endpoints, one per Availability Zone"
+  type        = list(string)
+  default     = []
+}
+
+variable "vpc_cidr_blocks" {
+  description = "VPC CIDRs allowed to reach the interface endpoints on 443"
+  type        = list(string)
+  default     = []
+}
+
+variable "enable_s3_interface_endpoint" {
+  description = "Also create an S3 interface endpoint (private DNS off) for the private ingress ALB"
+  type        = bool
+  default     = false
+}

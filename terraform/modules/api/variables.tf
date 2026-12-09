@@ -403,3 +403,9 @@ variable "azure_devops_lambda_name" {
   type        = string
   default     = ""
 }
+
+variable "private_endpoint_vpce_ids" {
+  description = "execute-api interface endpoints of the private profile. Non-empty makes the REST API a PRIVATE endpoint with a resource policy that admits only these endpoints; empty keeps it REGIONAL"
+  type        = list(string)
+  default     = []
+}

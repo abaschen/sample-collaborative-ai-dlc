@@ -119,9 +119,11 @@ For managed installations, set the deployment name, AWS Region, application doma
 | [`disabled_clis`](#disabled_clis)                                                             | Agent CLIs unavailable for new intents at initial setup.                                   |
 | [`dns_role_arn`](#dns_role_arn)                                                               | Role to assume for application and login DNS records.                                      |
 | [`docker_build_args`](#docker_build_args)                                                     | Arguments, such as proxy settings, for local container builds.                             |
+| [`dx_gateway_id`](private-network.md#configuration)                                           | Private profile: Direct Connect gateway to associate.                                      |
 | [`enable_engine_data`](#enable_engine_data)                                                   | Route runtime data and credential operations through verifying services.                   |
 | [`enable_instances_compute`](#enable_instances_compute)                                       | Enable AgentCore Instances capacity for managed environments.                              |
 | [`enable_mcp_gateway`](#enable_mcp_gateway)                                                   | Serve built-in MCP tools through a grant-verifying Gateway.                                |
+| [`enable_resolver_inbound_endpoint`](private-network.md#configuration)                        | Private profile: Resolver inbound endpoint for on-premises DNS.                            |
 | [`enable_vpc_flow_logs`](#enable_vpc_flow_logs)                                               | Publish VPC traffic flow logs to CloudWatch Logs.                                          |
 | [`enable_waf`](#enable_waf)                                                                   | Enable WAF protections and the REST API origin-secret restriction.                         |
 | [`enforce_runtime_grants`](#enforce_runtime_grants)                                           | Reject legacy runtime requests and retire direct data permissions.                         |
@@ -133,24 +135,32 @@ For managed installations, set the deployment name, AWS Region, application doma
 | [`instances_allowed_instance_types`](#instances_allowed_instance_types)                       | Allowed x86_64 EC2 types for Instances capacity.                                           |
 | [`instances_allowed_instance_types_arm64`](#instances_allowed_instance_types_arm64)           | Allowed Graviton EC2 types for Instances capacity.                                         |
 | [`instances_workspace_gib`](#instances_workspace_gib)                                         | Persistent workspace size for new Instances capacity providers.                            |
+| [`interface_endpoint_services`](private-network.md#configuration)                             | Private profile: interface endpoints to create instead of the default list.                |
 | [`kms_key_arn`](#kms_key_arn)                                                                 | Existing customer-managed encryption key for supported resources.                          |
 | [`lambda_vpc_scope`](#lambda_vpc_scope)                                                       | Choose which Lambda functions use the private VPC subnets.                                 |
 | [`lane_sync_policy`](#lane_sync_policy)                                                       | Initial default for when unit lanes receive intent-branch changes.                         |
 | [`mcp_gateway_custom_targets`](#mcp_gateway_custom_targets)                                   | Customer MCP endpoints, credentials, and space/stage/tool allow rules.                     |
 | [`neptune_apply_immediately`](#neptune_apply_immediately)                                     | Apply a Neptune resize now or at the maintenance window.                                   |
 | [`neptune_instance_class`](#neptune_instance_class)                                           | Capacity of the single Neptune database instance.                                          |
+| [`network_profile`](private-network.md#configuration)                                         | `private` removes every internet path (preview).                                           |
 | [`notification_event_bus_name`](#notification_event_bus_name)                                 | Name of the notification event bus to create.                                              |
 | [`notification_event_source`](#notification_event_source)                                     | Event source string that notification consumers match.                                     |
 | [`notification_events_enabled`](#notification_events_enabled)                                 | Publish platform activity to a new EventBridge bus.                                        |
+| [`onprem_cidrs`](private-network.md#configuration)                                            | Private profile: on-premises client ranges.                                                |
 | [`os_packages_epoch`](#os_packages_epoch)                                                     | Refresh OS packages in locally built AgentCore and Yjs images.                             |
 | [`powertools_log_event`](#powertools_log_event)                                               | Enable sanitized incoming API-event logging.                                               |
 | [`powertools_log_level`](#powertools_log_level)                                               | Minimum severity for Powertools structured logs.                                           |
 | [`pr_title_tracker_key`](#pr_title_tracker_key)                                               | Prefix intent PR titles with their source Jira issue key.                                  |
+| [`private_ingress_certificate_arn`](private-network.md#configuration)                         | Private profile: regional certificate of the internal ALB.                                 |
+| [`private_profile_acknowledge_gaps`](private-network.md#configuration)                        | Private profile: confirm what is not private yet.                                          |
+| [`private_zone_name`](private-network.md#configuration)                                       | Private profile: private hosted zone for `app_domain`.                                     |
 | [`project_name`](#project_name)                                                               | Resource-name prefix and Project tag for the deployment.                                   |
 | [`route53_zone_id`](#route53_zone_id)                                                         | Hosted zone for application DNS and optional certificate validation.                       |
 | [`runtime_mcp_credentials`](#runtime_mcp_credentials)                                         | Allow direct custom MCP servers or require Gateway targets.                                |
 | [`skip_final_snapshot`](#skip_final_snapshot)                                                 | Skip the final Neptune snapshot during non-production teardown.                            |
 | [`sso_providers`](#sso_providers)                                                             | Enterprise OIDC/SAML providers, claims, and role/access mappings.                          |
+| [`transit_gateway_id`](private-network.md#configuration)                                      | Private profile: attach a transit gateway instead of a VPN gateway.                        |
+| [`vgw_amazon_side_asn`](private-network.md#configuration)                                     | Private profile: BGP ASN of the virtual private gateway.                                   |
 | [`vpc_block_public_access_exclusion`](#vpc_block_public_access_exclusion)                     | Allow CloudFront origin access and NAT egress under VPC Block Public Access.               |
 | [`yjs_image_tag`](#yjs_image_tag)                                                             | Use a pre-built Yjs ECR image instead of a local build.                                    |
 | [`yjs_scaling`](#yjs_scaling)                                                                 | Size, safeguard, and optionally autoscale collaboration workers.                           |

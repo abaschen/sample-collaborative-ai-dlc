@@ -5,9 +5,11 @@ data "aws_partition" "current" {}
 locals {
   # Provisioning a custom domain must not cut over existing SSO redirects before
   # its DNS and upstream IdP callbacks are ready.
+  # Without a managed-login domain (network_profile = "private") there is no
+  # hosted UI: a user pool with a domain cannot be used through PrivateLink.
   hosted_ui_origin = (
     var.custom_domain != "" && var.custom_domain_active ? "https://${aws_cognito_user_pool_domain.custom[0].domain}" :
-    "https://${aws_cognito_user_pool_domain.main.domain}.auth.${data.aws_region.current.region}.amazoncognito.com"
+    var.create_managed_login_domain ? "https://${aws_cognito_user_pool_domain.main[0].domain}.auth.${data.aws_region.current.region}.amazoncognito.com" : ""
   )
 
   sso_enabled        = var.auth_mode != "local"
@@ -270,7 +272,14 @@ resource "random_id" "cognito_domain" {
   byte_length = 4
 }
 
+moved {
+  from = aws_cognito_user_pool_domain.main
+  to   = aws_cognito_user_pool_domain.main[0]
+}
+
 resource "aws_cognito_user_pool_domain" "main" {
+  count = var.create_managed_login_domain ? 1 : 0
+
   domain       = "${substr(replace(lower("${var.project_name}-${var.environment}"), "/[^a-z0-9-]/", "-"), 0, 50)}-${random_id.cognito_domain.hex}"
   user_pool_id = aws_cognito_user_pool.main.id
 }

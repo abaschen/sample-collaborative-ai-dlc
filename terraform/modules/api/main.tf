@@ -4,8 +4,45 @@ resource "aws_api_gateway_rest_api" "main" {
   description = "REST API for ${var.project_name}"
 
   endpoint_configuration {
-    types = ["REGIONAL"]
+    types            = local.private_api ? ["PRIVATE"] : ["REGIONAL"]
+    vpc_endpoint_ids = local.private_api ? var.private_endpoint_vpce_ids : null
   }
+}
+
+locals {
+  # network_profile = "private": the REST API is a private API, reachable only
+  # through the listed execute-api interface endpoints.
+  private_api = length(var.private_endpoint_vpce_ids) > 0
+}
+
+resource "aws_api_gateway_rest_api_policy" "private" {
+  count = local.private_api ? 1 : 0
+
+  rest_api_id = aws_api_gateway_rest_api.main.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "execute-api:Invoke"
+        Resource  = "${aws_api_gateway_rest_api.main.execution_arn}/*"
+        Condition = {
+          StringNotEquals = { "aws:SourceVpce" = var.private_endpoint_vpce_ids }
+        }
+      },
+      {
+        # Callers still need a Cognito token: the methods keep their authorizer.
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "execute-api:Invoke"
+        Resource  = "${aws_api_gateway_rest_api.main.execution_arn}/*"
+        Condition = {
+          StringEquals = { "aws:SourceVpce" = var.private_endpoint_vpce_ids }
+        }
+      },
+    ]
+  })
 }
 
 resource "aws_api_gateway_resource" "api" {
@@ -320,7 +357,7 @@ resource "aws_api_gateway_deployment" "main" {
   }
 
   triggers = {
-    redeployment = sha1(jsonencode([
+    redeployment = sha1(jsonencode(concat([
       aws_api_gateway_resource.projects.id,
       aws_api_gateway_resource.project.id,
       aws_api_gateway_resource.project_environment.id,
@@ -597,7 +634,11 @@ resource "aws_api_gateway_deployment" "main" {
       aws_api_gateway_integration.codecommit_admin_config_put.id,
       aws_api_gateway_resource.codecommit_repos.id,
       aws_api_gateway_method.codecommit_repos_get.http_method,
-    ]))
+      ],
+      # Only in the private profile, so public deployments keep their hash.
+      # A resource policy change takes effect at the next deployment.
+      [for policy in aws_api_gateway_rest_api_policy.private : policy.policy],
+    )))
   }
 }
 

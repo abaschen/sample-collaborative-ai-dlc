@@ -10,27 +10,27 @@ output "s3_bucket_arn" {
 
 output "cloudfront_distribution_id" {
   description = "ID of the CloudFront distribution"
-  value       = aws_cloudfront_distribution.frontend.id
+  value       = one(aws_cloudfront_distribution.frontend[*].id)
 }
 
 output "cloudfront_distribution_arn" {
   description = "ARN of the CloudFront distribution"
-  value       = aws_cloudfront_distribution.frontend.arn
+  value       = one(aws_cloudfront_distribution.frontend[*].arn)
 }
 
 output "cloudfront_domain_name" {
   description = "Domain name of the CloudFront distribution"
-  value       = aws_cloudfront_distribution.frontend.domain_name
+  value       = one(aws_cloudfront_distribution.frontend[*].domain_name)
 }
 
 output "cloudfront_hosted_zone_id" {
   description = "CloudFront's fixed hosted zone ID, used as the alias target zone for Route53 A/AAAA records pointing at this distribution."
-  value       = aws_cloudfront_distribution.frontend.hosted_zone_id
+  value       = one(aws_cloudfront_distribution.frontend[*].hosted_zone_id)
 }
 
 output "application_domain" {
   description = "Canonical hostname the application is reachable on: the first configured alias when a custom domain is in use, otherwise the CloudFront-assigned domain."
-  value       = length(var.aliases) > 0 ? var.aliases[0] : aws_cloudfront_distribution.frontend.domain_name
+  value       = length(var.aliases) > 0 ? var.aliases[0] : one(aws_cloudfront_distribution.frontend[*].domain_name)
 }
 
 output "cloudfront_origin_secret" {

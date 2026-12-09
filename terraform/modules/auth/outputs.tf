@@ -14,8 +14,8 @@ output "user_pool_client_id" {
 }
 
 output "user_pool_domain" {
-  description = "Cognito managed-login domain prefix"
-  value       = aws_cognito_user_pool_domain.main.domain
+  description = "Cognito managed-login domain prefix, or null without a managed-login domain"
+  value       = one(aws_cognito_user_pool_domain.main[*].domain)
 }
 
 output "hosted_ui_domain" {

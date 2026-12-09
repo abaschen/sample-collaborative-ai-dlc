@@ -363,6 +363,17 @@ resource "aws_security_group" "yjs_server" {
   }
 
   dynamic "ingress" {
+    for_each = var.ingress_security_group_ids
+    content {
+      description     = "WebSocket traffic from the private-profile ingress ALB on Yjs port 1234"
+      from_port       = 1234
+      to_port         = 1234
+      protocol        = "tcp"
+      security_groups = [ingress.value]
+    }
+  }
+
+  dynamic "ingress" {
     for_each = var.scaling.cluster_enabled ? [1] : []
     content {
       description = "Authenticated forwarding between document owners"
@@ -374,11 +385,12 @@ resource "aws_security_group" "yjs_server" {
   }
 
   egress {
-    description = "Allow all egress for AWS API calls (Cognito JWKS, CloudWatch Logs) via VPC endpoints / NAT"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description     = "Allow all egress for AWS API calls (Cognito JWKS, CloudWatch Logs) via VPC endpoints / NAT"
+    from_port       = 0
+    to_port         = 0
+    protocol        = "-1"
+    cidr_blocks     = var.egress_cidr_blocks
+    prefix_list_ids = var.egress_prefix_list_ids
   }
 
   lifecycle {
@@ -411,11 +423,12 @@ resource "aws_security_group" "alb" {
   }
 
   egress {
-    description = "Allow ALB health checks and traffic forwarding to the Yjs target group"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description     = "Allow ALB health checks and traffic forwarding to the Yjs target group"
+    from_port       = 0
+    to_port         = 0
+    protocol        = "-1"
+    cidr_blocks     = var.egress_cidr_blocks
+    prefix_list_ids = var.egress_prefix_list_ids
   }
 
   lifecycle {
@@ -501,6 +514,16 @@ resource "aws_ecs_service" "yjs_server" {
     target_group_arn = aws_lb_target_group.yjs_server.arn
     container_name   = "yjs-server"
     container_port   = 1234
+  }
+
+  # network_profile = "private": the shared ingress ALB's /yjs target group.
+  dynamic "load_balancer" {
+    for_each = var.ingress_target_group_arns
+    content {
+      target_group_arn = load_balancer.value
+      container_name   = "yjs-server"
+      container_port   = 1234
+    }
   }
 
   depends_on = [
