@@ -654,10 +654,11 @@ test('VPC Block Public Access exclusions are opt-in and scoped to the private an
   for (const body of Object.values(exclusions)) assert.doesNotMatch(body, /vpc_id/);
 
   const { private: privateExclusion, nat: natExclusion } = exclusions;
-  // One exclusion per private subnet, created or existing.
+  // One exclusion per private subnet, created or existing. The private network
+  // profile has no internet gateway, so it never opens one.
   assert.match(
     privateExclusion,
-    /count\s+= var\.vpc_block_public_access_exclusion \? length\(local\.private_subnet_ids\) : 0/,
+    /count\s+= var\.vpc_block_public_access_exclusion && !local\.private_profile \? length\(local\.private_subnet_ids\) : 0/,
   );
   assert.match(privateExclusion, /subnet_id\s+= local\.private_subnet_ids\[count\.index\]/);
   assert.match(
